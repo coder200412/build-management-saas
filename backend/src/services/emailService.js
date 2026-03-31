@@ -113,6 +113,50 @@ class EmailService {
       email,
     });
   }
+
+  async sendTaskReminderEmail({ email, firstName, task }) {
+    const appName = env.appName;
+    const recipientName = firstName || 'there';
+    const dueText = task.dueDate ? `Due ${new Date(task.dueDate).toLocaleString()}` : 'No due date set';
+    const reminderText = task.reminderAt ? new Date(task.reminderAt).toLocaleString() : 'now';
+
+    await getTransporter().sendMail({
+      from: env.emailFrom,
+      to: email,
+      subject: `${appName} reminder: ${task.title}`,
+      text: [
+        `Hi ${recipientName},`,
+        '',
+        `This is your reminder for "${task.title}".`,
+        '',
+        task.description || 'No additional task description was added.',
+        '',
+        dueText,
+        `Reminder scheduled for ${reminderText}.`,
+      ].join('\n'),
+      html: `
+        <div style="font-family:Arial,Helvetica,sans-serif;background:#f7f5ef;padding:32px;color:#0f172a;">
+          <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:24px;padding:32px;border:1px solid #e5e7eb;">
+            <p style="font-size:12px;letter-spacing:0.18em;text-transform:uppercase;color:#0f766e;margin:0 0 20px;">${appName}</p>
+            <h1 style="font-size:28px;line-height:1.2;margin:0 0 12px;">Reminder: ${task.title}</h1>
+            <p style="font-size:15px;line-height:1.7;margin:0 0 16px;">Hi ${recipientName}, this is your scheduled reminder for an upcoming task.</p>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:20px;margin:0 0 20px;">
+              <p style="margin:0 0 10px;font-size:14px;line-height:1.7;"><strong>Status:</strong> ${task.status}</p>
+              <p style="margin:0 0 10px;font-size:14px;line-height:1.7;"><strong>Priority:</strong> ${task.priority}</p>
+              <p style="margin:0 0 10px;font-size:14px;line-height:1.7;"><strong>${dueText}</strong></p>
+              <p style="margin:0;font-size:14px;line-height:1.7;color:#475569;">${task.description || 'No additional task description was added.'}</p>
+            </div>
+            <p style="font-size:14px;line-height:1.7;margin:0;color:#475569;">Reminder scheduled for ${reminderText}.</p>
+          </div>
+        </div>
+      `,
+    });
+
+    logger.info('Task reminder email sent.', {
+      email,
+      taskId: task.id,
+    });
+  }
 }
 
 module.exports = new EmailService();

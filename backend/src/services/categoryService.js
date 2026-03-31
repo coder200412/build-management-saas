@@ -1,5 +1,7 @@
 const prisma = require('../config/database');
 const { createHttpError } = require('../utils/httpError');
+const activityService = require('./activityService');
+const realtimeService = require('./realtimeService');
 
 class CategoryService {
   async getCategories(userId) {
@@ -35,8 +37,8 @@ class CategoryService {
     return category;
   }
 
-  async createCategory(userId, data) {
-    return prisma.category.create({
+  async createCategory(userId, data, actorId = userId) {
+    const category = await prisma.category.create({
       data: {
         userId,
         name: data.name,
@@ -51,9 +53,32 @@ class CategoryService {
         },
       },
     });
+
+    const activity = await activityService.log({
+      userId,
+      actorId,
+      categoryId: category.id,
+      entityType: 'CATEGORY',
+      action: 'CREATED',
+      summary: `Created category "${category.name}".`,
+    });
+
+    realtimeService.publish(userId, {
+      type: 'category.changed',
+      payload: {
+        action: 'created',
+        category,
+      },
+    });
+    realtimeService.publish(userId, {
+      type: 'activity.logged',
+      payload: activity,
+    });
+
+    return category;
   }
 
-  async updateCategory(categoryId, userId, data) {
+  async updateCategory(categoryId, userId, data, actorId = userId) {
     const existing = await prisma.category.findFirst({
       where: { id: categoryId, userId },
       select: { id: true },
@@ -63,7 +88,7 @@ class CategoryService {
       throw createHttpError(404, 'Category not found.');
     }
 
-    return prisma.category.update({
+    const category = await prisma.category.update({
       where: { id: categoryId },
       data: {
         ...(data.name !== undefined ? { name: data.name } : {}),
@@ -78,12 +103,41 @@ class CategoryService {
         },
       },
     });
+
+    const activity = await activityService.log({
+      userId,
+      actorId,
+      categoryId: category.id,
+      entityType: 'CATEGORY',
+      action: 'UPDATED',
+      summary: `Updated category "${category.name}".`,
+      metadata: {
+        touchedFields: Object.keys(data).filter((key) => data[key] !== undefined),
+      },
+    });
+
+    realtimeService.publish(userId, {
+      type: 'category.changed',
+      payload: {
+        action: 'updated',
+        category,
+      },
+    });
+    realtimeService.publish(userId, {
+      type: 'activity.logged',
+      payload: activity,
+    });
+
+    return category;
   }
 
-  async deleteCategory(categoryId, userId) {
+  async deleteCategory(categoryId, userId, actorId = userId) {
     const existing = await prisma.category.findFirst({
       where: { id: categoryId, userId },
-      select: { id: true },
+      select: {
+        id: true,
+        name: true,
+      },
     });
 
     if (!existing) {
@@ -92,6 +146,29 @@ class CategoryService {
 
     await prisma.category.delete({
       where: { id: categoryId },
+    });
+
+    const activity = await activityService.log({
+      userId,
+      actorId,
+      entityType: 'CATEGORY',
+      action: 'DELETED',
+      summary: `Deleted category "${existing.name}".`,
+      metadata: {
+        deletedCategoryId: existing.id,
+      },
+    });
+
+    realtimeService.publish(userId, {
+      type: 'category.changed',
+      payload: {
+        action: 'deleted',
+        categoryId: existing.id,
+      },
+    });
+    realtimeService.publish(userId, {
+      type: 'activity.logged',
+      payload: activity,
     });
   }
 }

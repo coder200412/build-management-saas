@@ -1,5 +1,7 @@
 const prisma = require('../config/database');
 const { createHttpError } = require('../utils/httpError');
+const activityService = require('./activityService');
+const realtimeService = require('./realtimeService');
 
 const taskInclude = {
   category: true,
@@ -173,7 +175,7 @@ class TaskService {
       ? data.position
       : await this.getNextPosition(userId, status);
 
-    return prisma.task.create({
+    const task = await prisma.task.create({
       data: {
         title: data.title,
         description: data.description || null,
@@ -188,6 +190,34 @@ class TaskService {
       },
       include: taskInclude,
     });
+
+    const activity = await activityService.log({
+      userId,
+      actorId: userId,
+      taskId: task.id,
+      categoryId: task.categoryId,
+      entityType: 'TASK',
+      action: 'CREATED',
+      summary: `Created task "${task.title}".`,
+      metadata: {
+        status: task.status,
+        priority: task.priority,
+      },
+    });
+
+    realtimeService.publish(userId, {
+      type: 'task.changed',
+      payload: {
+        action: 'created',
+        task,
+      },
+    });
+    realtimeService.publish(userId, {
+      type: 'activity.logged',
+      payload: activity,
+    });
+
+    return task;
   }
 
   async updateTask(taskId, userId, data) {
@@ -210,7 +240,7 @@ class TaskService {
         ? await this.getNextPosition(userId, nextStatus)
         : undefined;
 
-    return prisma.task.update({
+    const task = await prisma.task.update({
       where: { id: taskId },
       data: {
         ...(data.title !== undefined ? { title: data.title } : {}),
@@ -218,18 +248,53 @@ class TaskService {
         ...(data.status !== undefined ? { status: data.status } : {}),
         ...(data.priority !== undefined ? { priority: data.priority } : {}),
         ...(data.dueDate !== undefined ? { dueDate: toDateOrNull(data.dueDate) } : {}),
-        ...(data.reminderAt !== undefined ? { reminderAt: toDateOrNull(data.reminderAt) } : {}),
+        ...(data.reminderAt !== undefined ? { reminderAt: toDateOrNull(data.reminderAt), reminderSentAt: null } : {}),
         ...(data.categoryId !== undefined ? { categoryId: nextCategoryId } : {}),
         ...(nextPosition !== undefined ? { position: nextPosition } : {}),
       },
       include: taskInclude,
     });
+
+    const touchedFields = Object.entries(data)
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key);
+
+    const activity = await activityService.log({
+      userId,
+      actorId: userId,
+      taskId: task.id,
+      categoryId: task.categoryId,
+      entityType: 'TASK',
+      action: 'UPDATED',
+      summary: `Updated task "${task.title}".`,
+      metadata: {
+        touchedFields,
+      },
+    });
+
+    realtimeService.publish(userId, {
+      type: 'task.changed',
+      payload: {
+        action: 'updated',
+        task,
+      },
+    });
+    realtimeService.publish(userId, {
+      type: 'activity.logged',
+      payload: activity,
+    });
+
+    return task;
   }
 
   async deleteTask(taskId, userId) {
     const existingTask = await prisma.task.findFirst({
       where: { id: taskId, userId },
-      select: { id: true },
+      select: {
+        id: true,
+        title: true,
+        categoryId: true,
+      },
     });
 
     if (!existingTask) {
@@ -238,6 +303,29 @@ class TaskService {
 
     await prisma.task.delete({
       where: { id: taskId },
+    });
+
+    const activity = await activityService.log({
+      userId,
+      actorId: userId,
+      entityType: 'TASK',
+      action: 'DELETED',
+      summary: `Deleted task "${existingTask.title}".`,
+      metadata: {
+        deletedTaskId: existingTask.id,
+      },
+    });
+
+    realtimeService.publish(userId, {
+      type: 'task.changed',
+      payload: {
+        action: 'deleted',
+        taskId: existingTask.id,
+      },
+    });
+    realtimeService.publish(userId, {
+      type: 'activity.logged',
+      payload: activity,
     });
   }
 
@@ -265,6 +353,28 @@ class TaskService {
         })
       )
     );
+
+    const activity = await activityService.log({
+      userId,
+      actorId: userId,
+      entityType: 'TASK',
+      action: 'REORDERED',
+      summary: `Reordered ${updates.length} tasks on the board.`,
+      metadata: {
+        updates,
+      },
+    });
+
+    realtimeService.publish(userId, {
+      type: 'task.reordered',
+      payload: {
+        updates,
+      },
+    });
+    realtimeService.publish(userId, {
+      type: 'activity.logged',
+      payload: activity,
+    });
   }
 }
 

@@ -75,8 +75,13 @@ module.exports = {
   verificationMaxAttempts: toNumber(process.env.VERIFICATION_MAX_ATTEMPTS, 5),
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  openaiApiKey: process.env.OPENAI_API_KEY || '',
+  openaiModel: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+  openaiBaseUrl: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
   webauthnRpName: process.env.WEBAUTHN_RP_NAME || (process.env.APP_NAME || 'TaskForge'),
   webauthnRpId: process.env.WEBAUTHN_RP_ID || getDefaultRpId(webauthnOrigins),
   webauthnOrigins,
   passkeyChallengeTtlMinutes: toNumber(process.env.PASSKEY_CHALLENGE_TTL_MINUTES, 5),
+  remindersEnabled: toBoolean(process.env.REMINDERS_ENABLED, true),
+  reminderPollIntervalMs: toNumber(process.env.REMINDER_POLL_INTERVAL_MS, 60 * 1000),
 };

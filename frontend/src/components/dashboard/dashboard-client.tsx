@@ -1,9 +1,9 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useDeferredValue, useEffect, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { BellRing, FolderKanban, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { BellRing, Bot, FolderKanban, History, Plus, Radio, Search, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { DashboardShell } from '@/components/dashboard/dashboard-shell';
@@ -13,7 +13,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { PasskeyPanel } from '@/components/dashboard/passkey-panel';
+import { useActivityFeed } from '@/hooks/useActivityFeed';
+import { useAiTaskSuggestions } from '@/hooks/useAiTaskSuggestions';
 import { useCategories } from '@/hooks/useCategories';
+import { useRealtimeFeed } from '@/hooks/useRealtimeFeed';
 import { useTasks } from '@/hooks/useTasks';
 import { categoryColors, priorityMeta, statusMeta } from '@/lib/constants';
 import { extractApiError } from '@/lib/api';
@@ -68,6 +71,8 @@ export function DashboardClient() {
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const refreshTimeoutRef = useRef<number | null>(null);
 
   const {
     tasks,
@@ -89,7 +94,21 @@ export function DashboardClient() {
     limit: 40,
   });
 
-  const { categories, loading: categoriesLoading, createCategory, updateCategory, deleteCategory } = useCategories();
+  const {
+    categories,
+    loading: categoriesLoading,
+    createCategory,
+    updateCategory,
+    deleteCategory,
+    refetch: refetchCategories,
+  } = useCategories();
+  const { activities, loading: activityLoading, refetch: refetchActivity } = useActivityFeed(10);
+  const {
+    suggestions,
+    setSuggestions,
+    loading: aiLoading,
+    generateSuggestions,
+  } = useAiTaskSuggestions();
 
   const taskForm = useForm<TaskFormValues>({
     resolver: zodResolver(taskSchema),
@@ -142,6 +161,33 @@ export function DashboardClient() {
 
     categoryForm.reset(emptyCategoryValues);
   }, [categoryDialogOpen, categoryForm, editingCategory]);
+
+  const scheduleLiveRefresh = useCallback(() => {
+    if (refreshTimeoutRef.current) {
+      window.clearTimeout(refreshTimeoutRef.current);
+    }
+
+    refreshTimeoutRef.current = window.setTimeout(() => {
+      void Promise.all([refetch(), refetchCategories(), refetchActivity()]);
+    }, 250);
+  }, [refetch, refetchActivity, refetchCategories]);
+
+  useEffect(() => () => {
+    if (refreshTimeoutRef.current) {
+      window.clearTimeout(refreshTimeoutRef.current);
+    }
+  }, []);
+
+  const { connected } = useRealtimeFeed({
+    enabled: true,
+    onEvent: (event) => {
+      if (event.type === 'realtime.connected') {
+        return;
+      }
+
+      scheduleLiveRefresh();
+    },
+  });
 
   const stats = {
     total: pagination?.total || 0,
@@ -245,6 +291,48 @@ export function DashboardClient() {
     }
   };
 
+  const handleGenerateSuggestions = async () => {
+    if (!aiPrompt.trim()) {
+      toast.error('Tell the AI what you want to plan first.');
+      return;
+    }
+
+    try {
+      await generateSuggestions(aiPrompt.trim(), 5);
+      toast.success('AI suggestions generated.');
+    } catch (generateError) {
+      toast.error(extractApiError(generateError));
+    }
+  };
+
+  const handleAddSuggestedTask = async (index: number) => {
+    const suggestion = suggestions[index];
+
+    if (!suggestion) {
+      return;
+    }
+
+    const matchedCategory = categories.find(
+      (category) => category.name.trim().toLowerCase() === suggestion.categoryName.trim().toLowerCase()
+    );
+
+    try {
+      await createTask({
+        title: suggestion.title,
+        description: `${suggestion.description}\n\nAI rationale: ${suggestion.rationale}`,
+        status: suggestion.status,
+        priority: suggestion.priority,
+        categoryId: matchedCategory?.id || null,
+        dueDate: null,
+        reminderAt: null,
+      });
+      setSuggestions((current) => current.filter((_, currentIndex) => currentIndex !== index));
+      toast.success(`Added "${suggestion.title}" to the board.`);
+    } catch (createError) {
+      toast.error(extractApiError(createError));
+    }
+  };
+
   return (
     <DashboardShell
       title="Mission control"
@@ -262,12 +350,13 @@ export function DashboardClient() {
         </>
       }
     >
-      <section className="grid gap-4 xl:grid-cols-4">
+      <section className="grid gap-4 xl:grid-cols-5">
         {[
           { label: 'Total tasks', value: stats.total, tone: 'bg-canvas-100 text-canvas-800' },
           { label: 'Overdue', value: stats.overdue, tone: 'bg-rose-100 text-rose-700' },
           { label: 'Due in 3 days', value: stats.dueSoon, tone: 'bg-amber-100 text-amber-700' },
           { label: 'Done on page', value: stats.completed, tone: 'bg-emerald-100 text-emerald-700' },
+          { label: 'Live sync', value: connected ? 'Online' : 'Reconnecting', tone: connected ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-600' },
         ].map((stat) => (
           <article key={stat.label} className="panel p-5">
             <Badge className={stat.tone}>{stat.label}</Badge>
@@ -385,6 +474,21 @@ export function DashboardClient() {
           <PasskeyPanel />
 
           <section className="panel p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Radio className="h-4 w-4 text-teal-700" />
+                <h2 className="font-display text-2xl font-semibold text-slate-950">Live workspace</h2>
+              </div>
+              <Badge className={connected ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-600'}>
+                {connected ? 'Connected' : 'Reconnecting'}
+              </Badge>
+            </div>
+            <p className="mt-3 text-sm leading-6 text-slate-500">
+              Board changes, reminders, and audit entries stream back into this dashboard in real time.
+            </p>
+          </section>
+
+          <section className="panel p-5">
             <div className="flex items-center gap-2">
               <BellRing className="h-4 w-4 text-canvas-700" />
               <h2 className="font-display text-2xl font-semibold text-slate-950">Upcoming reminders</h2>
@@ -402,6 +506,53 @@ export function DashboardClient() {
               ) : (
                 <p className="rounded-3xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400">
                   No upcoming reminders on this page.
+                </p>
+              )}
+            </div>
+            <p className="mt-4 text-xs leading-6 text-slate-400">
+              Reminder emails go out automatically when the scheduled time arrives.
+            </p>
+          </section>
+
+          <section className="panel p-5">
+            <div className="flex items-center gap-2">
+              <Bot className="h-4 w-4 text-canvas-700" />
+              <h2 className="font-display text-2xl font-semibold text-slate-950">AI task coach</h2>
+            </div>
+            <p className="mt-3 text-sm leading-6 text-slate-500">
+              Describe the outcome you want and get a fresh set of actionable task suggestions.
+            </p>
+            <textarea
+              className="field mt-4 min-h-[120px]"
+              placeholder="Example: Plan a product launch for our new mobile app over the next 3 weeks."
+              value={aiPrompt}
+              onChange={(event) => setAiPrompt(event.target.value)}
+            />
+            <Button className="mt-4 w-full" type="button" onClick={() => void handleGenerateSuggestions()} disabled={aiLoading}>
+              {aiLoading ? 'Generating suggestions...' : 'Generate AI suggestions'}
+            </Button>
+            <div className="mt-4 space-y-3">
+              {suggestions.length ? (
+                suggestions.map((suggestion, index) => (
+                  <article key={`${suggestion.title}-${index}`} className="rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge className={priorityMeta[suggestion.priority].tint}>{priorityMeta[suggestion.priority].label}</Badge>
+                      <Badge className={statusMeta[suggestion.status].tint}>{statusMeta[suggestion.status].label}</Badge>
+                    </div>
+                    <p className="mt-3 font-medium text-slate-900">{suggestion.title}</p>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">{suggestion.description}</p>
+                    <p className="mt-3 text-xs uppercase tracking-[0.18em] text-slate-400">
+                      {suggestion.categoryName || 'No category preference'}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-canvas-800">{suggestion.rationale}</p>
+                    <Button className="mt-4 w-full" type="button" variant="secondary" onClick={() => void handleAddSuggestedTask(index)}>
+                      Add to board
+                    </Button>
+                  </article>
+                ))
+              ) : (
+                <p className="rounded-3xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400">
+                  No AI suggestions yet. Prompt the assistant to sketch out your next tasks.
                 </p>
               )}
             </div>
@@ -444,6 +595,31 @@ export function DashboardClient() {
                     </div>
                   </div>
                 ))
+              )}
+            </div>
+          </section>
+
+          <section className="panel p-5">
+            <div className="flex items-center gap-2">
+              <History className="h-4 w-4 text-canvas-700" />
+              <h2 className="font-display text-2xl font-semibold text-slate-950">Recent activity</h2>
+            </div>
+            <div className="mt-5 space-y-3">
+              {activityLoading ? (
+                <Spinner className="h-5 w-5 text-canvas-600" />
+              ) : activities.length ? (
+                activities.map((activity) => (
+                  <article key={activity.id} className="rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4">
+                    <p className="text-sm font-medium text-slate-900">{activity.summary}</p>
+                    <p className="mt-2 text-xs uppercase tracking-[0.18em] text-slate-400">
+                      {(activity.actor?.firstName || 'System')} {activity.actor?.lastName || ''} · {new Date(activity.createdAt).toLocaleString()}
+                    </p>
+                  </article>
+                ))
+              ) : (
+                <p className="rounded-3xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400">
+                  No activity logged yet.
+                </p>
               )}
             </div>
           </section>

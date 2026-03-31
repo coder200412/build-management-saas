@@ -6,8 +6,11 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
 const authRoutes = require('./routes/authRoutes');
+const activityRoutes = require('./routes/activityRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
 const passkeyRoutes = require('./routes/passkeyRoutes');
+const realtimeRoutes = require('./routes/realtimeRoutes');
 const taskRoutes = require('./routes/taskRoutes');
 const userRoutes = require('./routes/userRoutes');
 const env = require('./config/env');
@@ -26,6 +29,9 @@ const generalLimiter = rateLimit({
   max: env.rateLimitMax,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) =>
+    req.originalUrl.startsWith('/api/realtime/')
+    || req.originalUrl.startsWith('/api/ai/'),
   message: {
     success: false,
     message: 'Too many requests. Please try again in a moment.',
@@ -76,7 +82,10 @@ app.get('/health', (req, res) => {
 
 app.use('/api', generalLimiter);
 app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/activity', activityRoutes);
+app.use('/api/ai', aiRoutes);
 app.use('/api/passkeys', passkeyRoutes);
+app.use('/api/realtime', realtimeRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/users', userRoutes);

@@ -94,6 +94,40 @@ export interface GoogleRegistrationResult {
   requiresLogin: boolean;
 }
 
+export type ActivityEntityType = 'TASK' | 'CATEGORY' | 'REMINDER' | 'AI';
+export type ActivityAction =
+  | 'CREATED'
+  | 'UPDATED'
+  | 'DELETED'
+  | 'REORDERED'
+  | 'REMINDER_SENT'
+  | 'SUGGESTIONS_GENERATED';
+
+export interface ActivityLog {
+  id: string;
+  userId: string;
+  actorId?: string | null;
+  taskId?: string | null;
+  categoryId?: string | null;
+  entityType: ActivityEntityType;
+  action: ActivityAction;
+  summary: string;
+  metadata?: Record<string, unknown> | null;
+  createdAt: string;
+  actor?: Pick<User, 'id' | 'firstName' | 'lastName' | 'email' | 'role'> | null;
+  task?: Pick<Task, 'id' | 'title' | 'status' | 'priority'> | null;
+  category?: Pick<Category, 'id' | 'name' | 'color'> | null;
+}
+
+export interface AiTaskSuggestion {
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  categoryName: string;
+  rationale: string;
+}
+
 export interface PasskeySummary {
   id: string;
   credentialId: string;

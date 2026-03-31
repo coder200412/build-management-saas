@@ -2,6 +2,21 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import type { ApiResponse, PaginatedResult, ReorderPayload, Task, TaskFilters, TaskPayload } from '@/types';
 
+const toRequestParams = (params: TaskFilters = {}) =>
+  Object.fromEntries(
+    Object.entries(params).filter(([, value]) => {
+      if (value === undefined || value === null) {
+        return false;
+      }
+
+      if (typeof value === 'string') {
+        return value.trim().length > 0;
+      }
+
+      return true;
+    })
+  ) as TaskFilters;
+
 export function useTasks(options: TaskFilters = {}) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [pagination, setPagination] = useState<PaginatedResult<Task>['pagination'] | null>(null);
@@ -12,7 +27,9 @@ export function useTasks(options: TaskFilters = {}) {
   const fetchTasks = async (params: TaskFilters = options) => {
     try {
       setLoading(true);
-      const { data } = await api.get<ApiResponse<PaginatedResult<Task>>>('/tasks', { params });
+      const { data } = await api.get<ApiResponse<PaginatedResult<Task>>>('/tasks', {
+        params: toRequestParams(params),
+      });
       setTasks(data.data.items);
       setPagination(data.data.pagination);
       setError(null);
@@ -28,7 +45,9 @@ export function useTasks(options: TaskFilters = {}) {
       try {
         setLoading(true);
         const parsedOptions = JSON.parse(serializedOptions) as TaskFilters;
-        const { data } = await api.get<ApiResponse<PaginatedResult<Task>>>('/tasks', { params: parsedOptions });
+        const { data } = await api.get<ApiResponse<PaginatedResult<Task>>>('/tasks', {
+          params: toRequestParams(parsedOptions),
+        });
         setTasks(data.data.items);
         setPagination(data.data.pagination);
         setError(null);

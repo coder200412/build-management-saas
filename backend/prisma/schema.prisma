@@ -36,6 +36,22 @@ enum WebAuthnChallengePurpose {
   AUTHENTICATION
 }
 
+enum ActivityEntityType {
+  TASK
+  CATEGORY
+  REMINDER
+  AI
+}
+
+enum ActivityAction {
+  CREATED
+  UPDATED
+  DELETED
+  REORDERED
+  REMINDER_SENT
+  SUGGESTIONS_GENERATED
+}
+
 model User {
   id               String          @id @default(uuid())
   email            String          @unique
@@ -56,6 +72,8 @@ model User {
   passkeys         Passkey[]
   webauthnChallenges WebAuthnChallenge[]
   createdTasks     Task[]          @relation("TaskCreator")
+  activityLogs     ActivityLog[]   @relation("WorkspaceActivityLogs")
+  actedActivityLogs ActivityLog[]  @relation("ActorActivityLogs")
 
   @@index([email])
   @@map("users")
@@ -71,6 +89,7 @@ model Category {
   updatedAt   DateTime @updatedAt @map("updated_at")
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   tasks       Task[]
+  activityLogs ActivityLog[]
 
   @@unique([userId, name])
   @@index([userId])
@@ -85,6 +104,7 @@ model Task {
   priority    TaskPriority @default(MEDIUM)
   dueDate     DateTime?    @map("due_date")
   reminderAt  DateTime?    @map("reminder_at")
+  reminderSentAt DateTime? @map("reminder_sent_at")
   position    Int          @default(0)
   userId      String       @map("user_id")
   categoryId  String?      @map("category_id")
@@ -94,6 +114,7 @@ model Task {
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdBy   User         @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  activityLogs ActivityLog[]
 
   @@index([userId, status, position])
   @@index([userId, priority])
@@ -173,4 +194,26 @@ model WebAuthnChallenge {
   @@index([userId, purpose])
   @@index([expiresAt])
   @@map("webauthn_challenges")
+}
+
+model ActivityLog {
+  id         String           @id @default(uuid())
+  userId     String           @map("user_id")
+  actorId    String?          @map("actor_id")
+  taskId     String?          @map("task_id")
+  categoryId String?          @map("category_id")
+  entityType ActivityEntityType @map("entity_type")
+  action     ActivityAction
+  summary    String
+  metadata   Json?
+  createdAt  DateTime         @default(now()) @map("created_at")
+  user       User             @relation("WorkspaceActivityLogs", fields: [userId], references: [id], onDelete: Cascade)
+  actor      User?            @relation("ActorActivityLogs", fields: [actorId], references: [id], onDelete: SetNull)
+  task       Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  category   Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([taskId])
+  @@index([categoryId])
+  @@map("activity_logs")
 }
