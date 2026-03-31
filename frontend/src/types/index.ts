@@ -4,6 +4,8 @@ export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 
+export type AuthChallengePurpose = 'REGISTER' | 'LOGIN';
+
 export interface ApiError {
   field?: string;
   message: string;
@@ -23,6 +25,8 @@ export interface User {
   lastName: string;
   role: Role;
   isActive: boolean;
+  isEmailVerified: boolean;
+  emailVerifiedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   _count?: {
@@ -65,6 +69,39 @@ export interface Task {
 export interface AuthSession {
   user: User;
   accessToken: string;
+}
+
+export interface AuthChallenge {
+  challengeId: string;
+  email: string;
+  maskedEmail: string;
+  purpose: AuthChallengePurpose;
+  expiresAt: string;
+  resendAvailableAt: string;
+}
+
+export interface AuthVerificationResult {
+  purpose: AuthChallengePurpose;
+  requiresLogin?: boolean;
+  email?: string;
+  user?: User;
+  accessToken?: string;
+}
+
+export interface GoogleRegistrationResult {
+  email: string;
+  maskedEmail: string;
+  requiresLogin: boolean;
+}
+
+export interface PasskeySummary {
+  id: string;
+  credentialId: string;
+  deviceType: string;
+  backedUp: boolean;
+  transports: string[];
+  createdAt: string;
+  lastUsedAt?: string | null;
 }
 
 export interface PaginationMeta {

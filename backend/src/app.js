@@ -7,6 +7,7 @@ const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
 const authRoutes = require('./routes/authRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
+const passkeyRoutes = require('./routes/passkeyRoutes');
 const taskRoutes = require('./routes/taskRoutes');
 const userRoutes = require('./routes/userRoutes');
 const env = require('./config/env');
@@ -75,6 +76,7 @@ app.get('/health', (req, res) => {
 
 app.use('/api', generalLimiter);
 app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/passkeys', passkeyRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/users', userRoutes);

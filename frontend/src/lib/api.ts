@@ -63,6 +63,9 @@ api.interceptors.response.use(
     const requestUrl = String(originalRequest?.url || '');
     const isAuthRoute = requestUrl.includes('/auth/login')
       || requestUrl.includes('/auth/register')
+      || requestUrl.includes('/auth/google')
+      || requestUrl.includes('/auth/verify-code')
+      || requestUrl.includes('/auth/resend-code')
       || requestUrl.includes('/auth/refresh')
       || requestUrl.includes('/auth/logout');
 

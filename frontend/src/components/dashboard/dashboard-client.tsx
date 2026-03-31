@@ -12,6 +12,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { PasskeyPanel } from '@/components/dashboard/passkey-panel';
 import { useCategories } from '@/hooks/useCategories';
 import { useTasks } from '@/hooks/useTasks';
 import { categoryColors, priorityMeta, statusMeta } from '@/lib/constants';
@@ -381,6 +382,8 @@ export function DashboardClient() {
         </div>
 
         <aside className="space-y-6">
+          <PasskeyPanel />
+
           <section className="panel p-5">
             <div className="flex items-center gap-2">
               <BellRing className="h-4 w-4 text-canvas-700" />

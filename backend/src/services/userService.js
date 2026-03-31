@@ -9,6 +9,8 @@ const userSummarySelect = {
   lastName: true,
   role: true,
   isActive: true,
+  isEmailVerified: true,
+  emailVerifiedAt: true,
   createdAt: true,
   updatedAt: true,
   _count: {

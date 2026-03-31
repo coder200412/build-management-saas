@@ -13,6 +13,8 @@ async function seedUser(email, firstName, lastName, role, plainPassword) {
       lastName,
       role,
       isActive: true,
+      isEmailVerified: true,
+      emailVerifiedAt: new Date(),
       passwordHash,
     },
     create: {
@@ -21,6 +23,8 @@ async function seedUser(email, firstName, lastName, role, plainPassword) {
       lastName,
       role,
       isActive: true,
+      isEmailVerified: true,
+      emailVerifiedAt: new Date(),
       passwordHash,
     },
   });

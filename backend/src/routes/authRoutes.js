@@ -34,6 +34,45 @@ router.post(
   authController.login
 );
 
+router.post(
+  '/google/register',
+  [
+    body('code').trim().notEmpty().withMessage('Google authorization code is required.'),
+    body('redirectUri').trim().notEmpty().withMessage('Google redirect origin is required.'),
+    validate,
+  ],
+  authController.googleRegister
+);
+
+router.post(
+  '/google/login',
+  [
+    body('code').trim().notEmpty().withMessage('Google authorization code is required.'),
+    body('redirectUri').trim().notEmpty().withMessage('Google redirect origin is required.'),
+    validate,
+  ],
+  authController.googleLogin
+);
+
+router.post(
+  '/verify-code',
+  [
+    body('challengeId').isUUID(),
+    body('code').trim().matches(/^\d{6}$/).withMessage('Verification code must be 6 digits.'),
+    validate,
+  ],
+  authController.verifyCode
+);
+
+router.post(
+  '/resend-code',
+  [
+    body('challengeId').isUUID(),
+    validate,
+  ],
+  authController.resendCode
+);
+
 router.post('/refresh', authController.refresh);
 router.post('/logout', authController.logout);
 router.get('/me', auth, authController.me);

@@ -4,14 +4,26 @@ import React, { createContext, startTransition, useContext, useEffect, useState 
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import api, { clearAccessToken, extractApiError, refreshSession, setAccessToken } from './api';
-import type { ApiResponse, AuthSession, User } from '@/types';
+import type {
+  ApiResponse,
+  AuthChallenge,
+  AuthSession,
+  AuthVerificationResult,
+  GoogleRegistrationResult,
+  User,
+} from '@/types';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (data: RegisterData) => Promise<void>;
+  acceptSession: (session: AuthSession, redirectTo?: string) => void;
+  login: (email: string, password: string) => Promise<AuthChallenge>;
+  loginWithGoogle: (code: string, redirectUri: string) => Promise<void>;
+  registerWithGoogle: (code: string, redirectUri: string) => Promise<GoogleRegistrationResult>;
+  register: (data: RegisterData) => Promise<AuthChallenge>;
+  verifyCode: (challengeId: string, code: string) => Promise<AuthVerificationResult>;
+  resendCode: (challengeId: string) => Promise<AuthChallenge>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -53,18 +65,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const completeSession = (session: AuthSession, redirectTo = '/dashboard') => {
+    setAccessToken(session.accessToken);
+    setUser(session.user);
+    startTransition(() => router.push(redirectTo));
+  };
+
   const login = async (email: string, password: string) => {
-    const { data } = await api.post<ApiResponse<AuthSession>>('/auth/login', { email, password });
-    setAccessToken(data.data.accessToken);
-    setUser(data.data.user);
-    startTransition(() => router.push('/dashboard'));
+    const { data } = await api.post<ApiResponse<AuthChallenge>>('/auth/login', { email, password });
+    return data.data;
+  };
+
+  const loginWithGoogle = async (code: string, redirectUri: string) => {
+    const { data } = await api.post<ApiResponse<AuthSession>>('/auth/google/login', { code, redirectUri });
+    completeSession(data.data);
+  };
+
+  const registerWithGoogle = async (code: string, redirectUri: string) => {
+    const { data } = await api.post<ApiResponse<GoogleRegistrationResult>>('/auth/google/register', {
+      code,
+      redirectUri,
+    });
+    return data.data;
   };
 
   const register = async (registerData: RegisterData) => {
-    const { data } = await api.post<ApiResponse<AuthSession>>('/auth/register', registerData);
-    setAccessToken(data.data.accessToken);
-    setUser(data.data.user);
-    startTransition(() => router.push('/dashboard'));
+    const { data } = await api.post<ApiResponse<AuthChallenge>>('/auth/register', registerData);
+    return data.data;
+  };
+
+  const verifyCode = async (challengeId: string, code: string) => {
+    const { data } = await api.post<ApiResponse<AuthVerificationResult>>('/auth/verify-code', {
+      challengeId,
+      code,
+    });
+
+    if (data.data.purpose === 'LOGIN' && data.data.user && data.data.accessToken) {
+      completeSession({
+        user: data.data.user,
+        accessToken: data.data.accessToken,
+      });
+    }
+
+    return data.data;
+  };
+
+  const resendCode = async (challengeId: string) => {
+    const { data } = await api.post<ApiResponse<AuthChallenge>>('/auth/resend-code', { challengeId });
+    return data.data;
   };
 
   const logout = async () => {
@@ -90,8 +138,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         loading,
         isAuthenticated: Boolean(user),
+        acceptSession: completeSession,
         login,
+        loginWithGoogle,
+        registerWithGoogle,
         register,
+        verifyCode,
+        resendCode,
         logout,
         refreshUser,
       }}
